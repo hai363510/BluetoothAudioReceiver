@@ -9,6 +9,8 @@ namespace BluetoothAudioReceiver
         private static void Main()
         {
             if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BLUETOOTH_RECEIVER_DATA"))) throw new Exception("Isolated data directory required");
+            var phone = AudioDiagnostics.ReadPhoneAudio("iPhone 13");
+            if (phone.Detail.Contains("检查失败")) throw new Exception(phone.Detail);
             string path = Path.Combine(Log.Folder, "receiver.log");
             using (var diagnostics = new AudioDiagnostics())
             {

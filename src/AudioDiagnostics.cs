@@ -121,6 +121,72 @@ namespace BluetoothAudioReceiver
             catch (Exception ex) { text.AppendLine("输入设备诊断失败：" + Error(ex)); }
             finally { Release(inputs); }
         }
+        internal static PhoneAudioSample ReadPhoneAudio(string phoneName)
+        {
+            object owner = null;
+            IMMDeviceCollection devices = null;
+            int matches = 0, eligible = 0;
+            float peakMaximum = 0;
+            bool blocked = false;
+            try
+            {
+                if (string.IsNullOrWhiteSpace(phoneName)) return new PhoneAudioSample { Detail = "目标手机名称为空" };
+                owner = new MMDeviceEnumerator();
+                Check(((IMMDeviceEnumerator)owner).EnumAudioEndpoints(0, 1, out devices));
+                uint deviceCount;
+                Check(devices.GetCount(out deviceCount));
+                for (uint i = 0; i < deviceCount; i++)
+                {
+                    IMMDevice device = null;
+                    object manager = null, endpointVolume = null;
+                    IAudioSessionEnumerator sessions = null;
+                    try
+                    {
+                        Check(devices.Item(i, out device));
+                        manager = Activate(device, typeof(IAudioSessionManager2).GUID);
+                        Check(((IAudioSessionManager2)manager).GetSessionEnumerator(out sessions));
+                        int count;
+                        Check(sessions.GetCount(out count));
+                        for (int j = 0; j < count; j++)
+                        {
+                            IAudioSessionControl raw = null;
+                            try
+                            {
+                                Check(sessions.GetSession(j, out raw));
+                                string name;
+                                Check(raw.GetDisplayName(out name));
+                                if (string.IsNullOrEmpty(name) || name.IndexOf(phoneName, StringComparison.OrdinalIgnoreCase) < 0 || name.IndexOf("A2DP", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                                matches++;
+                                int state;
+                                float volume, peak, outputVolume;
+                                bool mute, outputMute;
+                                Check(raw.GetState(out state));
+                                Check(((ISimpleAudioVolume)raw).GetMasterVolume(out volume));
+                                Check(((ISimpleAudioVolume)raw).GetMute(out mute));
+                                Check(((IAudioMeterInformation)raw).GetPeakValue(out peak));
+                                peakMaximum = Math.Max(peakMaximum, peak);
+                                if (endpointVolume == null) endpointVolume = Activate(device, typeof(IAudioEndpointVolume).GUID);
+                                Check(((IAudioEndpointVolume)endpointVolume).GetMasterVolumeLevelScalar(out outputVolume));
+                                Check(((IAudioEndpointVolume)endpointVolume).GetMute(out outputMute));
+                                if (mute || outputMute || volume <= 0 || outputVolume <= 0) blocked = true;
+                                if (state == 1 && !mute && !outputMute && volume > 0 && outputVolume > 0) eligible++;
+                            }
+                            finally { Release(raw); }
+                        }
+                    }
+                    finally { Release(sessions); Release(endpointVolume); Release(manager); Release(device); }
+                }
+                return new PhoneAudioSample
+                {
+                    HasSignal = peakMaximum > 0.00001f,
+                    Peak = matches == 1 && eligible == 1 && !blocked ? peakMaximum : 0,
+                    Eligible = matches == 1 && eligible == 1 && !blocked,
+                    Detail = "目标=" + phoneName + "；匹配A2DP会话=" + matches + "；活动且未静音会话=" + eligible + "；静音或零音量=" + blocked + "；目标峰值=" + peakMaximum.ToString("F6", CultureInfo.InvariantCulture)
+                };
+            }
+            catch (Exception ex) { return new PhoneAudioSample { Detail = "手机会话检查失败：" + Error(ex) }; }
+            finally { Release(devices); Release(owner); }
+        }
         private static void Endpoint(IMMDevice device, StringBuilder text, string direction = "输出")
         {
             object volumeObject = null, meterObject = null;

@@ -15,8 +15,10 @@ namespace BluetoothAudioReceiver
         private readonly NotifyIcon tray;
         private readonly ComboBox deviceList = new ComboBox();
         private readonly Label status = new Label();
-        private readonly Label remembered = new Label();
-        private readonly CheckBox automatic = new CheckBox();
+        private readonly AudioLevelControl audioLevel = new AudioLevelControl();
+        private readonly ToolStripMenuItem automatic = new ToolStripMenuItem("自动连接并在断线后重试");
+        private readonly Button disconnect;
+        private readonly ToolStripMenuItem trayDisconnect;
         private readonly ToolStripMenuItem startup = new ToolStripMenuItem("登录 Windows 后自动在托盘启动");
         private readonly EventWaitHandle showSignal;
         private readonly RegisteredWaitHandle signalRegistration;
@@ -38,55 +40,49 @@ namespace BluetoothAudioReceiver
             Icon = SystemIcons.Application;
             AutoScaleMode = AutoScaleMode.Dpi;
 
-            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(24), ColumnCount = 1, RowCount = 7 };
-            foreach (int height in new[] { 40, 40, 30, 42, 46, 32, 30 })
+            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(24), ColumnCount = 1, RowCount = 5 };
+            foreach (int height in new[] { 40, 30, 42, 46 })
                 layout.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             Controls.Add(layout);
-            var title = new Label { Text = "让电脑接住手机的声音", Font = new Font(Font.FontFamily, 17F, FontStyle.Bold), Dock = DockStyle.Fill };
-            layout.Controls.Add(title, 0, 0);
             status.Text = "正在启动…";
             status.Dock = DockStyle.Fill;
             status.TextAlign = ContentAlignment.MiddleLeft;
             status.BackColor = Color.FromArgb(230, 238, 253);
             status.Padding = new Padding(10, 0, 0, 0);
-            layout.Controls.Add(status, 0, 1);
-            layout.Controls.Add(new Label { Text = "已配对的手机 / 音频源", Dock = DockStyle.Fill, TextAlign = ContentAlignment.BottomLeft }, 0, 2);
+            layout.Controls.Add(status, 0, 0);
+            layout.Controls.Add(new Label { Text = "已配对的手机 / 音频源", Dock = DockStyle.Fill, TextAlign = ContentAlignment.BottomLeft }, 0, 1);
             deviceList.DropDownStyle = ComboBoxStyle.DropDownList;
             deviceList.DisplayMember = "Name";
             deviceList.Dock = DockStyle.Fill;
             deviceList.Margin = new Padding(0, 6, 0, 0);
-            layout.Controls.Add(deviceList, 0, 3);
+            layout.Controls.Add(deviceList, 0, 2);
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
-            buttons.Controls.Add(Button("连接并记住", delegate
+            buttons.Controls.Add(Button("连接", delegate
             {
                 var selected = deviceList.SelectedItem as DeviceChoice;
-                if (selected == null) { MessageBox.Show(this, "请先在 Windows 蓝牙设置中配对 iPhone，然后刷新列表。", Text); return; }
+                if (selected == null) { MessageBox.Show(this, "请先在 Windows 蓝牙设置中配对手机，列表会自动更新。", Text); return; }
                 receiver.SelectAndConnect(selected.Id, selected.Name);
-                UpdateRemembered();
             }, true));
-            buttons.Controls.Add(Button("暂停并断开", delegate { Pause(); }, false));
-            buttons.Controls.Add(Button("刷新", delegate { receiver.Refresh(); }, false));
-            buttons.Controls.Add(Button("重新连接", delegate { receiver.Reconnect(); }, false));
-            layout.Controls.Add(buttons, 0, 4);
-            automatic.Text = "自动连接并在断线后重试";
+            disconnect = Button("断开", delegate { Pause(); }, false);
+            disconnect.Enabled = false;
+            buttons.Controls.Add(disconnect);
+            layout.Controls.Add(buttons, 0, 3);
+            audioLevel.Dock = DockStyle.Fill;
+            audioLevel.Margin = new Padding(0, 8, 0, 0);
+            layout.Controls.Add(audioLevel, 0, 4);
+            automatic.CheckOnClick = true;
             automatic.Checked = settings.AutoConnect;
-            automatic.Dock = DockStyle.Fill;
-            layout.Controls.Add(automatic, 0, 5);
             startup.CheckOnClick = true;
             startup.Checked = Settings.StartsWithWindows();
-            remembered.Dock = DockStyle.Fill;
-            remembered.ForeColor = Color.FromArgb(99, 111, 130);
-            remembered.AutoEllipsis = true;
-            layout.Controls.Add(remembered, 0, 6);
-            UpdateRemembered();
 
             tray = new NotifyIcon { Icon = Icon, Text = Text, Visible = true };
             var menu = new ContextMenuStrip();
             menu.Items.Add("显示主窗口", null, delegate { ShowWindow(); });
-            menu.Items.Add("恢复自动连接", null, delegate { automatic.Checked = true; });
-            menu.Items.Add("暂停并断开", null, delegate { Pause(); });
-            menu.Items.Add("重新连接", null, delegate { receiver.Reconnect(); });
+            trayDisconnect = new ToolStripMenuItem("断开", null, delegate { Pause(); }) { Enabled = false };
+            menu.Items.Add(trayDisconnect);
             menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(automatic);
             menu.Items.Add(startup);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("退出", null, delegate { exiting = true; Close(); });
@@ -97,6 +93,9 @@ namespace BluetoothAudioReceiver
             receiver.StatusChanged += delegate(string text, bool connected)
             {
                 status.Text = text;
+                audioLevel.SetSource(connected ? settings.DeviceName : null);
+                disconnect.Enabled = connected;
+                trayDisconnect.Enabled = connected;
                 if (diagnostics != null) diagnostics.ConnectionStatus = text;
                 status.BackColor = connected ? Color.FromArgb(221, 244, 233) : Color.FromArgb(230, 238, 253);
                 tray.Text = text.Length > 63 ? text.Substring(0, 63) : text;
@@ -177,10 +176,6 @@ namespace BluetoothAudioReceiver
             public string Name { get; private set; }
             internal DeviceChoice(DeviceInformation device) { Id = device.Id; Name = device.Name; }
             public override string ToString() { return Name; }
-        }
-        private void UpdateRemembered()
-        {
-            remembered.Text = "记住的手机：" + (string.IsNullOrEmpty(settings.DeviceName) ? "尚未选择" : settings.DeviceName);
         }
         private void Pause()
         {
