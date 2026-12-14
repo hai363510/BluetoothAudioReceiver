@@ -11,7 +11,6 @@ namespace BluetoothAudioReceiver
     {
         [DataMember] public string DeviceId = "";
         [DataMember] public string DeviceName = "";
-        [DataMember] public bool AutoConnect = true;
         internal static readonly string Folder = Environment.GetEnvironmentVariable("BLUETOOTH_RECEIVER_DATA") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BluetoothAudioReceiver");
         internal static readonly string FileName = Path.Combine(Folder, "settings.json");
         internal static Settings Load()

@@ -16,7 +16,7 @@ namespace BluetoothAudioReceiver
         private readonly ComboBox deviceList = new ComboBox();
         private readonly Label status = new Label();
         private readonly AudioLevelControl audioLevel = new AudioLevelControl();
-        private readonly ToolStripMenuItem automatic = new ToolStripMenuItem("自动连接并在断线后重试");
+        private readonly Button connect;
         private readonly Button disconnect;
         private readonly ToolStripMenuItem trayDisconnect;
         private readonly ToolStripMenuItem startup = new ToolStripMenuItem("登录 Windows 后自动在托盘启动");
@@ -58,31 +58,29 @@ namespace BluetoothAudioReceiver
             deviceList.Margin = new Padding(0, 6, 0, 0);
             layout.Controls.Add(deviceList, 0, 2);
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
-            buttons.Controls.Add(Button("连接", delegate
+            connect = Button("连接", async delegate
             {
                 var selected = deviceList.SelectedItem as DeviceChoice;
                 if (selected == null) { MessageBox.Show(this, "请先在 Windows 蓝牙设置中配对手机，列表会自动更新。", Text); return; }
-                receiver.SelectAndConnect(selected.Id, selected.Name);
-            }, true));
-            disconnect = Button("断开", delegate { Pause(); }, false);
+                await receiver.ConnectAsync(selected.Id, selected.Name);
+            }, true);
+            buttons.Controls.Add(connect);
+            disconnect = Button("断开", delegate { receiver.Disconnect(); }, false);
             disconnect.Enabled = false;
             buttons.Controls.Add(disconnect);
             layout.Controls.Add(buttons, 0, 3);
             audioLevel.Dock = DockStyle.Fill;
             audioLevel.Margin = new Padding(0, 8, 0, 0);
             layout.Controls.Add(audioLevel, 0, 4);
-            automatic.CheckOnClick = true;
-            automatic.Checked = settings.AutoConnect;
             startup.CheckOnClick = true;
             startup.Checked = Settings.StartsWithWindows();
 
             tray = new NotifyIcon { Icon = Icon, Text = Text, Visible = true };
             var menu = new ContextMenuStrip();
             menu.Items.Add("显示主窗口", null, delegate { ShowWindow(); });
-            trayDisconnect = new ToolStripMenuItem("断开", null, delegate { Pause(); }) { Enabled = false };
+            trayDisconnect = new ToolStripMenuItem("断开", null, delegate { receiver.Disconnect(); }) { Enabled = false };
             menu.Items.Add(trayDisconnect);
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(automatic);
             menu.Items.Add(startup);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("退出", null, delegate { exiting = true; Close(); });
@@ -90,22 +88,19 @@ namespace BluetoothAudioReceiver
             tray.DoubleClick += delegate { ShowWindow(); };
             receiver = new Receiver(this, settings);
             receiver.DevicesChanged += DevicesChanged;
-            receiver.StatusChanged += delegate(string text, bool connected)
+            receiver.StatusChanged += delegate(string text, ConnectionState state)
             {
+                bool connected = state == ConnectionState.Connected;
+                bool disconnected = state == ConnectionState.Disconnected;
                 status.Text = text;
                 audioLevel.SetSource(connected ? settings.DeviceName : null);
-                disconnect.Enabled = connected;
-                trayDisconnect.Enabled = connected;
+                connect.Enabled = disconnected;
+                disconnect.Enabled = !disconnected;
+                trayDisconnect.Enabled = !disconnected;
+                deviceList.Enabled = disconnected;
                 if (diagnostics != null) diagnostics.ConnectionStatus = text;
                 status.BackColor = connected ? Color.FromArgb(221, 244, 233) : Color.FromArgb(230, 238, 253);
                 tray.Text = text.Length > 63 ? text.Substring(0, 63) : text;
-            };
-            automatic.CheckedChanged += delegate
-            {
-                if (initializing) return;
-                settings.AutoConnect = automatic.Checked;
-                settings.Save();
-                receiver.AutoChanged();
             };
             startup.CheckedChanged += delegate
             {
@@ -150,8 +145,13 @@ namespace BluetoothAudioReceiver
         {
             var button = new Button { Text = text, AutoSize = true, Height = 34, Padding = new Padding(8, 2, 8, 2), Margin = new Padding(0, 4, 8, 0), FlatStyle = FlatStyle.Flat };
             button.FlatAppearance.BorderSize = 0;
-            button.BackColor = primary ? Color.FromArgb(41, 100, 217) : Color.FromArgb(232, 236, 243);
+            Color enabledBackground = primary ? Color.FromArgb(41, 100, 217) : Color.FromArgb(232, 236, 243);
+            button.BackColor = enabledBackground;
             button.ForeColor = primary ? Color.White : ForeColor;
+            button.EnabledChanged += delegate
+            {
+                button.BackColor = button.Enabled ? enabledBackground : Color.FromArgb(232, 236, 243);
+            };
             button.Click += delegate { action(); };
             return button;
         }
@@ -176,11 +176,6 @@ namespace BluetoothAudioReceiver
             public string Name { get; private set; }
             internal DeviceChoice(DeviceInformation device) { Id = device.Id; Name = device.Name; }
             public override string ToString() { return Name; }
-        }
-        private void Pause()
-        {
-            automatic.Checked = false;
-            receiver.Pause();
         }
         private void HideToTray()
         {

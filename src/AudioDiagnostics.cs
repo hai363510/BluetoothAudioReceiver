@@ -7,6 +7,13 @@ using System.Threading;
 
 namespace BluetoothAudioReceiver
 {
+    internal sealed class PhoneAudioSample
+    {
+        internal bool Eligible { get; set; }
+        internal float Peak { get; set; }
+        internal string Detail { get; set; }
+    }
+
     // Read-only Core Audio snapshots. Never changes volumes, routes or devices.
     internal sealed class AudioDiagnostics : IDisposable
     {
@@ -178,7 +185,6 @@ namespace BluetoothAudioReceiver
                 }
                 return new PhoneAudioSample
                 {
-                    HasSignal = peakMaximum > 0.00001f,
                     Peak = matches == 1 && eligible == 1 && !blocked ? peakMaximum : 0,
                     Eligible = matches == 1 && eligible == 1 && !blocked,
                     Detail = "目标=" + phoneName + "；匹配A2DP会话=" + matches + "；活动且未静音会话=" + eligible + "；静音或零音量=" + blocked + "；目标峰值=" + peakMaximum.ToString("F6", CultureInfo.InvariantCulture)

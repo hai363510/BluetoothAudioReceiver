@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading;
@@ -9,6 +9,8 @@ using Windows.Media.Audio;
 
 namespace BluetoothAudioReceiver
 {
+    internal enum ConnectionState { Disconnected, Connecting, Connected }
+
     internal sealed class Receiver : IDisposable
     {
         private readonly Control dispatcher;
@@ -17,15 +19,10 @@ namespace BluetoothAudioReceiver
         private DeviceWatcher watcher;
         private AudioPlaybackConnection connection;
         private CancellationTokenSource attemptCancellation;
-        private readonly StartupReconnectPolicy startupReconnect = new StartupReconnectPolicy();
         private readonly Dictionary<string, DeviceInformation> devices = new Dictionary<string, DeviceInformation>();
-        private bool busy, disposed, manualPending;
-        private int generation, failures;
-        private DateTime retryAt = DateTime.MinValue;
-        private readonly Stopwatch clock = Stopwatch.StartNew();
-        private long reconnectNotBefore;
+        private bool disposed;
         internal event Action<ICollection<DeviceInformation>> DevicesChanged;
-        internal event Action<string, bool> StatusChanged;
+        internal event Action<string, ConnectionState> StatusChanged;
         internal event Action<string> Message;
 
         internal Receiver(Control dispatcher, Settings settings)
@@ -33,21 +30,15 @@ namespace BluetoothAudioReceiver
             this.dispatcher = dispatcher;
             this.settings = settings;
             timer = new System.Windows.Forms.Timer { Interval = 1000 };
-            timer.Tick += async delegate
-            {
-                if (disposed) return;
-                if (watcher == null) StartWatcher();
-                if (!busy && DateTime.UtcNow >= retryAt && (settings.AutoConnect || manualPending))
-                    await ConnectAsync();
-            };
+            timer.Tick += delegate { if (!disposed && watcher == null) StartWatcher(); };
         }
 
         internal void Start()
         {
-            Log.Write("启动接收器；自动连接=" + settings.AutoConnect + "；目标=" + settings.DeviceName);
+            Log.Write("启动接收器；记住的手机=" + settings.DeviceName);
             StartWatcher();
             timer.Start();
-            SetStatus(string.IsNullOrEmpty(settings.DeviceId) ? "请选择手机，然后点击连接" : "等待连接 " + settings.DeviceName, false);
+            SetStatus(string.IsNullOrEmpty(settings.DeviceId) ? "请选择手机，然后点击连接" : "等待连接 " + settings.DeviceName, ConnectionState.Disconnected);
         }
 
         private void Post(Action action)
@@ -72,7 +63,6 @@ namespace BluetoothAudioReceiver
                         devices[device.Id] = device;
                         Write("发现设备：" + device.Name);
                         PublishDevices();
-                        if (device.Id == settings.DeviceId) retryAt = DateTime.MinValue;
                     });
                 };
                 current.Updated += delegate(DeviceWatcher sender, DeviceInformationUpdate update)
@@ -97,11 +87,10 @@ namespace BluetoothAudioReceiver
                         if (devices.TryGetValue(update.Id, out device)) Write("设备移除：" + device.Name);
                         devices.Remove(update.Id);
                         PublishDevices();
-                        if (update.Id == settings.DeviceId)
+                        if (update.Id == settings.DeviceId && (connection != null || attemptCancellation != null))
                         {
-                            startupReconnect.Reset();
                             CancelCurrent();
-                            ScheduleRetry("手机当前不可用");
+                            SetStatus("手机当前不可用", ConnectionState.Disconnected);
                         }
                     });
                 };
@@ -127,7 +116,8 @@ namespace BluetoothAudioReceiver
                 // Stop repeated API failures from flooding the log every second.
                 timer.Interval = 10000;
                 WriteError("无法监听蓝牙设备", ex);
-                SetStatus("无法扫描设备，请检查蓝牙和系统支持", false);
+                if (connection == null && attemptCancellation == null)
+                    SetStatus("无法扫描设备，请检查蓝牙和系统支持", ConnectionState.Disconnected);
             }
         }
 
@@ -157,104 +147,34 @@ namespace BluetoothAudioReceiver
             if (DevicesChanged != null) DevicesChanged(new List<DeviceInformation>(devices.Values));
         }
 
-        internal void SelectAndConnect(string id, string name)
+        internal async Task ConnectAsync(string id, string name)
         {
-            if (id == settings.DeviceId && connection != null && connection.State == AudioPlaybackConnectionState.Opened)
-            {
-                settings.DeviceName = name;
-                settings.Save();
-                SetStatus("已连接 · " + name, true);
-                Write("保持现有连接：" + name + "；忽略重复连接请求，未断开音频通路");
-                return;
-            }
-            if (id == settings.DeviceId && busy)
-            {
-                Write("忽略重复连接请求：当前已在连接 " + name);
-                return;
-            }
-            CancelCurrent();
-            startupReconnect.Reset();
-            settings.DeviceId = id;
-            settings.DeviceName = name;
-            settings.Save();
-            failures = 0;
-            manualPending = true;
-            retryAt = DateTime.MinValue;
-            Write("已记住目标手机：" + name + "；设备ID=" + id);
-            SetStatus("准备连接 " + name, false);
-        }
-
-        internal void AutoChanged()
-        {
-            Write("自动连接=" + settings.AutoConnect);
-            failures = 0;
-            retryAt = DateTime.MinValue;
-            if (settings.AutoConnect && connection == null) SetStatus("等待自动连接 " + settings.DeviceName, false);
-        }
-
-        internal void Reconnect()
-        {
-            if (string.IsNullOrEmpty(settings.DeviceId))
-            {
-                SetStatus("请先选择手机并连接一次", false);
-                return;
-            }
-            Write("请求重新建立音频连接：" + settings.DeviceName + "；保留自动连接=" + settings.AutoConnect);
-            CancelCurrent();
-            startupReconnect.Reset();
-            failures = 0;
-            manualPending = true;
-            retryAt = DateTime.MinValue;
-            SetStatus("正在释放旧音频通路，稍后自动连接", false);
-        }
-
-        internal void Pause()
-        {
-            manualPending = false;
-            CancelCurrent();
-            SetStatus("已断开连接", false);
-            Write("用户暂停并断开连接");
-        }
-
-        private async Task ConnectAsync()
-        {
-            if (string.IsNullOrEmpty(settings.DeviceId)) return;
-            if (connection != null && connection.State == AudioPlaybackConnectionState.Opened) return;
-            busy = true;
-            manualPending = false;
-            int version = generation;
-            AudioPlaybackConnection local = null;
+            if (disposed || connection != null || attemptCancellation != null) return;
             var cancellation = new CancellationTokenSource();
             attemptCancellation = cancellation;
+            AudioPlaybackConnection local = null;
             var elapsed = Stopwatch.StartNew();
-            string stage = "创建设备连接";
+            string stage = "保存目标手机";
             try
             {
-                SetStatus("正在连接 " + settings.DeviceName + "…", false);
-                Write("发起连接：" + settings.DeviceName + "；连续失败次数=" + failures);
-                DropConnection();
-                stage = "等待旧音频通路释放";
-                long remaining = reconnectNotBefore - clock.ElapsedMilliseconds;
-                if (remaining > 0)
-                {
-                    int wait = (int)Math.Min(2000, remaining);
-                    Write("等待旧音频通路释放：" + wait + "ms");
-                    await Task.Delay(wait, cancellation.Token);
-                    if (disposed || version != generation) return;
-                }
+                SetStatus("正在连接 " + name + "…", ConnectionState.Connecting);
+                settings.DeviceId = id;
+                settings.DeviceName = name;
+                settings.Save();
+                Write("发起连接：" + name + "；设备ID=" + id);
                 stage = "创建设备连接";
-                local = AudioPlaybackConnection.TryCreateFromId(settings.DeviceId);
+                local = AudioPlaybackConnection.TryCreateFromId(id);
                 if (local == null) throw new InvalidOperationException("设备暂不可用或不支持蓝牙音频接收");
                 connection = local;
                 local.StateChanged += ConnectionStateChanged;
                 stage = "StartAsync";
                 Write("阶段 1：启用音频接收 StartAsync");
                 await WithTimeout(local.StartAsync().AsTask(cancellation.Token), cancellation);
-                if (disposed || version != generation) return;
+                if (attemptCancellation != cancellation) return;
                 Write("阶段 1 完成；阶段 2：打开音频连接 OpenAsync");
                 stage = "OpenAsync";
                 var result = await WithTimeout(local.OpenAsync().AsTask(cancellation.Token), cancellation);
-                if (disposed || version != generation) return;
+                if (attemptCancellation != cancellation) return;
                 Write("OpenAsync 返回=" + result.Status + "；连接状态=" + local.State + "；总耗时=" + elapsed.ElapsedMilliseconds + "ms");
                 if (result.Status != AudioPlaybackConnectionOpenResultStatus.Success)
                 {
@@ -262,37 +182,30 @@ namespace BluetoothAudioReceiver
                     if (result.ExtendedError != null) detail += "；HRESULT=0x" + result.ExtendedError.HResult.ToString("X8") + "；" + result.ExtendedError.Message;
                     throw new InvalidOperationException(detail);
                 }
-                failures = 0;
                 if (local.State == AudioPlaybackConnectionState.Opened)
-                {
-                    SetStatus("已连接 · " + settings.DeviceName, true);
-                    Write("连接成功：" + settings.DeviceName);
-                }
+                    ReportConnected();
                 else
-                {
-                    retryAt = DateTime.UtcNow.AddSeconds(5);
-                    SetStatus("连接请求成功，等待音频通路就绪", false);
-                    Write("OpenAsync 已成功但状态尚未 Opened；等待状态通知，5 秒内不重建连接");
-                }
+                    SetStatus("等待音频通路就绪…", ConnectionState.Connecting);
             }
             catch (Exception ex)
             {
-                if (!disposed && version == generation)
-                {
-                    DropConnection();
-                    WriteError("连接失败；阶段=" + stage + "；总耗时=" + elapsed.ElapsedMilliseconds + "ms", ex);
-                    ScheduleRetry("连接未成功");
-                }
+                if (attemptCancellation != cancellation) return;
+                DropConnection();
+                WriteError("连接失败；阶段=" + stage + "；总耗时=" + elapsed.ElapsedMilliseconds + "ms", ex);
+                SetStatus("连接未成功", ConnectionState.Disconnected);
             }
             finally
             {
                 if (attemptCancellation == cancellation) attemptCancellation = null;
                 cancellation.Dispose();
-                busy = false;
-                if (!disposed && version == generation && local != null && local == connection &&
-                    local.State == AudioPlaybackConnectionState.Opened)
-                    BeginInitialReconnect(local);
             }
+        }
+
+        internal void Disconnect()
+        {
+            CancelCurrent();
+            SetStatus("已断开连接", ConnectionState.Disconnected);
+            Write("用户断开连接");
         }
 
         // A driver must not be able to leave the retry loop permanently waiting.
@@ -320,70 +233,52 @@ namespace BluetoothAudioReceiver
         {
             Post(delegate
             {
-                if (sender != connection) return;
-                Write("连接状态变化：" + sender.State);
-                if (sender.State == AudioPlaybackConnectionState.Opened)
-                {
-                    failures = 0;
-                    SetStatus("已连接 · " + settings.DeviceName, true);
-                    if (!busy) BeginInitialReconnect(sender);
-                }
-                else if (!busy)
+                if (sender != connection || attemptCancellation != null) return;
+                var state = sender.State;
+                Write("连接状态变化：" + state);
+                if (state == AudioPlaybackConnectionState.Opened)
+                    ReportConnected();
+                else
                 {
                     DropConnection();
-                    startupReconnect.Reset();
-                    ScheduleRetry("连接已断开");
+                    SetStatus("连接已断开", ConnectionState.Disconnected);
                 }
             });
         }
-        private async void BeginInitialReconnect(AudioPlaybackConnection source)
+
+        private void ReportConnected()
         {
-            if (disposed || busy || source != connection ||
-                source.State != AudioPlaybackConnectionState.Opened || !startupReconnect.TryBegin()) return;
-            // Mark the cycle before releasing the first connection. The second Opened notification
-            // cannot trigger another cycle. Start immediately so the retry timer adds no extra second.
-            DropConnection(StartupReconnectPolicy.DelayMilliseconds);
-            manualPending = true;
-            retryAt = DateTime.MinValue;
-            SetStatus("首次连接成功，已自动断开，1 秒后重新连接…", false);
-            Write("自动初始化重连 1/1：首次连接成功后立即断开，间隔 1000ms 再连接；自动连接开关保持=" + settings.AutoConnect);
-            try { await ConnectAsync(); }
-            catch (Exception ex) { WriteError("自动初始化重连异常", ex); }
+            SetStatus("已连接 · " + settings.DeviceName, ConnectionState.Connected);
+            Write("连接成功：" + settings.DeviceName);
         }
 
-        private void ScheduleRetry(string reason)
-        {
-            int seconds = Math.Min(30, 5 * (1 << Math.Min(failures, 3)));
-            failures++;
-            retryAt = DateTime.UtcNow.AddSeconds(seconds);
-            string text = settings.AutoConnect ? reason + "，" + seconds + " 秒后重试" : reason + "，自动连接已关闭";
-            SetStatus(text, false);
-            Write(text);
-        }
         private void CancelCurrent()
         {
-            generation++;
-            if (attemptCancellation != null) attemptCancellation.Cancel();
+            var cancellation = attemptCancellation;
+            attemptCancellation = null;
+            if (cancellation != null) cancellation.Cancel();
             DropConnection();
         }
-        private void DropConnection(int delayMilliseconds = 2000)
+
+        private void DropConnection()
         {
             var old = connection;
             connection = null;
             if (old == null) return;
-            old.StateChanged -= ConnectionStateChanged;
             try
             {
+                old.StateChanged -= ConnectionStateChanged;
                 old.Dispose();
-                Write("旧音频连接已释放；" + delayMilliseconds + "ms 后才允许重新建立连接");
+                Write("音频连接已释放");
             }
             catch (Exception ex) { WriteError("释放连接失败", ex); }
-            finally { reconnectNotBefore = clock.ElapsedMilliseconds + delayMilliseconds; }
         }
-        private void SetStatus(string text, bool connected)
+
+        private void SetStatus(string text, ConnectionState state)
         {
-            if (StatusChanged != null) StatusChanged(text, connected);
+            if (StatusChanged != null) StatusChanged(text, state);
         }
+
         private void Write(string text)
         {
             Log.Write(text);

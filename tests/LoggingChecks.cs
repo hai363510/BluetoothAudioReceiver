@@ -12,15 +12,15 @@ namespace BluetoothAudioReceiver
         private static void Main()
         {
             Assert(!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BLUETOOTH_RECEIVER_DATA")), "Tests require isolated data directory");
-            var original = new Settings { DeviceId = "test-device", DeviceName = "测试 iPhone", AutoConnect = false };
+            var original = new Settings { DeviceId = "test-device", DeviceName = "测试 iPhone" };
             original.Save();
             var loaded = Settings.Load();
-            Assert(loaded.DeviceId == original.DeviceId && loaded.DeviceName == original.DeviceName && !loaded.AutoConnect, "Settings round-trip failed");
-            original.AutoConnect = true;
+            Assert(loaded.DeviceId == original.DeviceId && loaded.DeviceName == original.DeviceName, "Settings round-trip failed");
+            original.DeviceName = "另一台手机";
             original.Save();
-            Assert(Settings.Load().AutoConnect, "Atomic settings replacement failed");
+            Assert(Settings.Load().DeviceName == original.DeviceName, "Atomic settings replacement failed");
             File.WriteAllText(Settings.FileName, "invalid json");
-            Assert(Settings.Load().AutoConnect, "Corrupt settings fallback failed");
+            Assert(Settings.Load().DeviceId == "", "Corrupt settings fallback failed");
             Log.Write(new string('x', 5 * 1024 * 1024 + 1));
             Log.Write("after rotation");
             string path = Path.Combine(Settings.Folder, "receiver.log");
