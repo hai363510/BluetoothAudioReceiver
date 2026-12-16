@@ -8,6 +8,8 @@ logs/
 *.log.*
 settings.json
 diagnostic.txt
+casting-diagnostic.txt
 *.user
 *.suo
 .vs/
+cache/

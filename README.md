@@ -1,6 +1,15 @@
 # BluetoothAudioReceiver
 
-面向 Windows 的蓝牙音频接收器，使用 C#、WinForms 和系统的 `AudioPlaybackConnection` 接口，让 iPhone 等蓝牙音源通过电脑的耳机或扬声器播放声音。当前版本：1.8。
+面向 Windows 的蓝牙音频与投屏接收器，使用 C#、WinForms，集中提供蓝牙音频、AirPlay 苹果投屏和 Miracast 无线投屏。当前版本：1.9。
+
+## 投屏功能
+
+- “屏幕投屏 → 苹果投屏”：通过独立 UxPlay 进程接收 iPhone、iPad、Mac 的画面和声音。支持选择运行库、设置设备名、三个连续端口及全屏；首次使用需配置 UxPlay/GStreamer，见 [AirPlay 运行库](docs/AIRPLAY.md)。
+- “屏幕投屏 → 无线投屏”：使用 Windows 原生无线显示，提供支持检查、启动、停止、投影设置和可选组件入口。默认空闲时隐藏接收窗口，有连接请求或投屏时显示。
+- 两种投屏分别启停，可与蓝牙音频页面共存；不会自动启动接收、安装组件或修改防火墙、安全策略与网络配置。
+- 关闭主窗口仍在托盘运行，已启动的投屏保持运行；托盘“退出”释放本程序启动的投屏进程。应用异常结束也通过 Windows Job 释放所拥有的进程。
+- 若原 ServerManager 正在运行相同接收服务，先在原管理页面停止再切换；本程序不接管或终止其他程序已经启动的接收端。原项目服务配置不自动迁移。
+- 启动或检查通过只表示本机进程/依赖状态，仍须真实发送设备验证发现、画面、声音及断开。
 
 ## 功能
 
@@ -28,7 +37,7 @@
 
 ## 构建与检查
 
-源码为 UTF-8 C#，无需 C++ 工具链。当前构建脚本使用系统 .NET Framework C# 编译器、.NET Framework 4.5.1 参考程序集中的 facade，以及微软官方 NuGet 包 `Microsoft.Windows.SDK.Contracts` 10.0.19041.1。请先安装所需参考程序集；`restore.ps1` 只恢复 Windows SDK NuGet 编译依赖。
+源码为 UTF-8 C#，无需 C++ 工具链或 Python。构建脚本使用系统 .NET Framework C# 编译器和微软官方 `Microsoft.Windows.SDK.Contracts` 10.0.19041.1。没有本机参考程序集时使用 `restore.ps1` 恢复的 `Microsoft.NETFramework.ReferenceAssemblies.net48` 1.0.3。
 
 在项目目录中运行 PowerShell：
 
@@ -38,18 +47,22 @@
 .\test.ps1
 ```
 
-构建输出位于 `bin`。测试使用独立的数据目录，验证配置保存和损坏恢复、日志轮换、中文日志以及后台持续音频诊断。音频诊断检查依赖本机可用的 Windows 播放设备。
+构建输出位于 `bin`。测试使用独立的数据目录，验证配置保存和旧配置默认值、日志轮换、中文日志、Windows 参数转义、端口冲突、接收进程释放与隔离，以及后台持续音频诊断。音频诊断检查依赖本机可用的 Windows 播放设备；测试不会启动投屏服务或更改系统设置。
 
 ```powershell
 # 生成设备扫描及 Core Audio 诊断文件，不建立音频连接
 .\bin\BluetoothAudioReceiver.exe --diagnose
+# 检查 AirPlay 运行库和 Windows Miracast 支持，不启动接收服务
+.\bin\BluetoothAudioReceiver.exe --diagnose-casting
 # 直接在托盘启动
 .\bin\BluetoothAudioReceiver.exe --tray
 ```
 
+投屏诊断输出为配置目录中的 `casting-diagnostic.txt`；任一检查失败时退出码为 1。诊断使用已保存的 AirPlay 路径与参数。
+
 ## 配置和日志
 
-配置保存在 `%LOCALAPPDATA%\BluetoothAudioReceiver\settings.json`。日志默认在 EXE 同目录的 `logs` 文件夹；目录不可写时使用 `%LOCALAPPDATA%\BluetoothAudioReceiver\logs`。
+配置保存在 EXE 同目录的 `settings.json`，日志在同目录 `logs`，GStreamer 缓存在同目录 `cache/gstreamer`。目录需可写。首次启动只在新位置不存在配置时复制旧 `%LOCALAPPDATA%\BluetoothAudioReceiver\settings.json`，保留已选手机且不覆盖新配置。
 
 - `receiver.log` 为当前日志，超过约 5 MiB 后轮换。
 - `.1`、`.2`、`.3` 为最近三份历史日志，总量约 20 MiB。
@@ -70,6 +83,8 @@
 - `src/AudioDiagnostics.cs`：持续 Core Audio 诊断，只读取播放状态。
 - `src/Settings.cs`：配置保存、开机启动设置和文件日志。
 - `src/Program.cs`：进程入口、单实例处理和诊断模式。
+- `src/Casting/`：投屏界面、独立 AirPlay/Miracast 接收端与通用进程生命周期管理。
+- `tools/Import-AirPlayRuntime.ps1`：从已有运行库生成便携目录，不安装软件或修改源安装。
 - `tests/`：配置、日志和持续诊断检查。
 
 ## 参考

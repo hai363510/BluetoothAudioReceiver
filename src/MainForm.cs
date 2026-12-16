@@ -11,6 +11,7 @@ namespace BluetoothAudioReceiver
     {
         private readonly Settings settings;
         private readonly Receiver receiver;
+        private readonly Casting.CastingPanel casting;
         private AudioDiagnostics diagnostics;
         private readonly NotifyIcon tray;
         private readonly ComboBox deviceList = new ComboBox();
@@ -30,12 +31,12 @@ namespace BluetoothAudioReceiver
         {
             this.startInTray = startInTray;
             settings = Settings.Load();
-            Text = "蓝牙音频接收器";
+            Text = "蓝牙音频与投屏接收器";
             Font = new Font("Microsoft YaHei UI", 10F);
             BackColor = Color.FromArgb(246, 248, 252);
             ForeColor = Color.FromArgb(32, 43, 62);
-            ClientSize = new Size(560, 310);
-            MinimumSize = new Size(550, 349);
+            ClientSize = new Size(740, 520);
+            MinimumSize = new Size(740, 560);
             StartPosition = FormStartPosition.CenterScreen;
             Icon = SystemIcons.Application;
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -44,7 +45,16 @@ namespace BluetoothAudioReceiver
             foreach (int height in new[] { 40, 30, 42, 46 })
                 layout.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            Controls.Add(layout);
+            var tabs = new TabControl { Dock = DockStyle.Fill };
+            var bluetoothPage = new TabPage("蓝牙音频");
+            bluetoothPage.Controls.Add(layout);
+            tabs.TabPages.Add(bluetoothPage);
+            casting = new Casting.CastingPanel(settings);
+            // Casting owns its controls and lifecycle; the main form only composes tabs.
+            var castingPage = new TabPage("屏幕投屏");
+            castingPage.Controls.Add(casting);
+            tabs.TabPages.Add(castingPage);
+            Controls.Add(tabs);
             status.Text = "正在启动…";
             status.Dock = DockStyle.Fill;
             status.TextAlign = ContentAlignment.MiddleLeft;
@@ -214,6 +224,7 @@ namespace BluetoothAudioReceiver
             signalRegistration.Unregister(null);
             showSignal.Dispose();
             receiver.Dispose();
+            casting.Dispose();
             if (diagnostics != null) diagnostics.Dispose();
             tray.Visible = false;
             tray.Dispose();
