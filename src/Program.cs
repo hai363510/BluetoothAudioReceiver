@@ -12,6 +12,11 @@ namespace BluetoothAudioReceiver
         [STAThread]
         private static void Main(string[] args)
         {
+            if (Array.IndexOf(args, "--diagnose-casting") >= 0)
+            {
+                DiagnoseCasting();
+                return;
+            }
             if (Array.IndexOf(args, "--diagnose") >= 0)
             {
                 Diagnose();
@@ -60,6 +65,23 @@ namespace BluetoothAudioReceiver
                 File.WriteAllText(path, ex.ToString());
                 Environment.ExitCode = 1;
             }
+        }
+
+        private static void DiagnoseCasting()
+        {
+            var settings = Settings.Load();
+            string report = "Casting dependency checks (no receivers started)\r\n";
+            try
+            {
+                using (var airplay = new Casting.AirPlayReceiver())
+                    report += "AirPlay: " + airplay.Check(new Casting.AirPlayOptions { Executable = settings.AirPlayPath,
+                        Name = settings.AirPlayName, Port = settings.AirPlayPort, Fullscreen = settings.AirPlayFullscreen }) + "\r\n";
+            }
+            catch (Exception ex) { report += "AirPlay: " + ex.Message + "\r\n"; Environment.ExitCode = 1; }
+            try { using (var mirror = new Casting.MiracastReceiver()) report += "Miracast: " + mirror.Check() + "\r\n"; }
+            catch (Exception ex) { report += "Miracast: " + ex.Message + "\r\n"; Environment.ExitCode = 1; }
+            Directory.CreateDirectory(Settings.Folder);
+            File.WriteAllText(Path.Combine(Settings.Folder, "casting-diagnostic.txt"), report);
         }
     }
 }

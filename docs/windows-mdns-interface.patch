@@ -1,0 +1,6 @@
+--- a/lib/mdnsd/mdnsd.c
++++ b/lib/mdnsd/mdnsd.c
+@@ -377 +377,2 @@
+-                pCurr->IfType != IF_TYPE_SOFTWARE_LOOPBACK &&
++                (pCurr->IfType == IF_TYPE_ETHERNET_CSMACD ||
++                 pCurr->IfType == IF_TYPE_IEEE80211) &&
