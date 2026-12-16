@@ -1,10 +1,10 @@
 # BluetoothAudioReceiver
 
-面向 Windows 的蓝牙音频与投屏接收器，使用 C#、WinForms，集中提供蓝牙音频、AirPlay 苹果投屏和 Miracast 无线投屏。当前版本：1.9。
+面向 Windows 的蓝牙音频与投屏接收器，使用 C#、WinForms，集中提供蓝牙音频、AirPlay 苹果投屏和 Miracast 无线投屏。当前版本：1.9.1。
 
 ## 投屏功能
 
-- “屏幕投屏 → 苹果投屏”：通过独立 UxPlay 进程接收 iPhone、iPad、Mac 的画面和声音。支持选择运行库、设置设备名、三个连续端口及全屏；首次使用需配置 UxPlay/GStreamer，见 [AirPlay 运行库](docs/AIRPLAY.md)。
+- “屏幕投屏 → 苹果投屏”：通过随程序部署的 UxPlay 接收 iPhone、iPad、Mac 的画面和声音，自动使用默认运行库，无需选择或填写路径。支持设置设备名、三个连续端口及全屏；开发者打包说明见 [AirPlay 运行库](docs/AIRPLAY.md)。
 - “屏幕投屏 → 无线投屏”：使用 Windows 原生无线显示，提供支持检查、启动、停止、投影设置和可选组件入口。默认空闲时隐藏接收窗口，有连接请求或投屏时显示。
 - 两种投屏分别启停，可与蓝牙音频页面共存；不会自动启动接收、安装组件或修改防火墙、安全策略与网络配置。
 - 关闭主窗口仍在托盘运行，已启动的投屏保持运行；托盘“退出”释放本程序启动的投屏进程。应用异常结束也通过 Windows Job 释放所拥有的进程。
@@ -58,7 +58,7 @@
 .\bin\BluetoothAudioReceiver.exe --tray
 ```
 
-投屏诊断输出为配置目录中的 `casting-diagnostic.txt`；任一检查失败时退出码为 1。诊断使用已保存的 AirPlay 路径与参数。
+投屏诊断输出为配置目录中的 `casting-diagnostic.txt`；任一检查失败时退出码为 1。诊断使用随程序部署的默认运行库及已保存的 AirPlay 参数。
 
 ## 配置和日志
 

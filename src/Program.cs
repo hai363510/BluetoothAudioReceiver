@@ -74,7 +74,7 @@ namespace BluetoothAudioReceiver
             try
             {
                 using (var airplay = new Casting.AirPlayReceiver())
-                    report += "AirPlay: " + airplay.Check(new Casting.AirPlayOptions { Executable = settings.AirPlayPath,
+                    report += "AirPlay: " + airplay.Check(new Casting.AirPlayOptions {
                         Name = settings.AirPlayName, Port = settings.AirPlayPort, Fullscreen = settings.AirPlayFullscreen }) + "\r\n";
             }
             catch (Exception ex) { report += "AirPlay: " + ex.Message + "\r\n"; Environment.ExitCode = 1; }

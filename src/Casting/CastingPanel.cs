@@ -11,7 +11,6 @@ namespace BluetoothAudioReceiver.Casting
         private readonly Settings settings;
         private readonly AirPlayReceiver airplay = new AirPlayReceiver();
         private MiracastReceiver miracast;
-        private readonly TextBox path = new TextBox { Dock = DockStyle.Fill };
         private readonly TextBox name = new TextBox { Dock = DockStyle.Fill };
         private readonly NumericUpDown port = new NumericUpDown { Minimum = 1024, Maximum = 65533, Width = 100 };
         private readonly CheckBox fullscreen = new CheckBox { Text = "全屏显示", AutoSize = true };
@@ -26,24 +25,12 @@ namespace BluetoothAudioReceiver.Casting
         {
             this.settings = settings;
             Dock = DockStyle.Fill;
-            path.Text = settings.AirPlayPath ?? "";
             name.Text = string.IsNullOrWhiteSpace(settings.AirPlayName) ? "MyPC-AirPlay" : settings.AirPlayName;
             port.Value = settings.AirPlayPort >= 1024 && settings.AirPlayPort <= 65533 ? settings.AirPlayPort : 35000;
             fullscreen.Checked = settings.AirPlayFullscreen;
             background.Checked = settings.MiracastBackground;
             var air = Page("苹果投屏 · AirPlay");
             Add(air, new Label { Text = "iPhone / iPad / Mac：连接同一局域网，在控制中心选择“屏幕镜像”。", AutoSize = true });
-            Add(air, new Label { Text = "UxPlay 程序路径（留空使用随程序部署的运行库）", AutoSize = true });
-            var picker = new TableLayoutPanel { Dock = DockStyle.Top, Height = 36, ColumnCount = 2 };
-            picker.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            picker.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 80));
-            picker.Controls.Add(path, 0, 0);
-            picker.Controls.Add(MakeButton("选择…", delegate
-            {
-                using (var dialog = new OpenFileDialog { Filter = "UxPlay|uxplay.exe", CheckFileExists = true })
-                    if (dialog.ShowDialog(this) == DialogResult.OK) path.Text = dialog.FileName;
-            }), 1, 0);
-            Add(air, picker);
             Add(air, new Label { Text = "苹果设备列表中的名称", AutoSize = true });
             Add(air, name);
             var options = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 38, WrapContents = false };
@@ -55,7 +42,7 @@ namespace BluetoothAudioReceiver.Casting
             airButtons.Controls.Add(airStart); airButtons.Controls.Add(airStop);
             airButtons.Controls.Add(MakeButton("检查依赖", async delegate { await Execute(airStatus, delegate { return airplay.Check(SaveAirPlay()); }); }));
             Add(air, airButtons); Add(air, airStatus);
-            Add(air, new Label { Text = "依赖 UxPlay + GStreamer；首次请配置运行库。应用不自动更改防火墙。\r\n启动或检查通过不代表手机已连接。不支持 AirDrop、DRM 内容或 AirPlay 2 多房间音频。", AutoSize = true });
+            Add(air, new Label { Text = "启动或检查通过不代表手机已连接。不支持 AirDrop、DRM 内容或 AirPlay 2 多房间音频。", AutoSize = true });
 
             var mirror = Page("无线投屏 · Miracast");
             Add(mirror, new Label { Text = "Windows 发送端按 Win+K；Android 使用支持 Miracast 的无线投屏入口。\r\n需要无线显示可选组件、Wi-Fi Direct 网卡和驱动；设备名称由 Windows 决定。", AutoSize = true });
@@ -87,13 +74,13 @@ namespace BluetoothAudioReceiver.Casting
         private AirPlayOptions SaveAirPlay()
         {
             // Capture and persist UI values before entering a worker thread.
-            return new AirPlayOptions { Executable = settings.AirPlayPath, Name = settings.AirPlayName, Port = settings.AirPlayPort, Fullscreen = settings.AirPlayFullscreen };
+            return new AirPlayOptions { Name = settings.AirPlayName, Port = settings.AirPlayPort, Fullscreen = settings.AirPlayFullscreen };
         }
         private MiracastReceiver Mirror() { return miracast ?? (miracast = new MiracastReceiver()); }
         private async Task Execute(Label status, Func<string> action)
         {
             if (busy || closing) return;
-            settings.AirPlayPath = path.Text.Trim(); settings.AirPlayName = name.Text.Trim();
+            settings.AirPlayName = name.Text.Trim();
             settings.AirPlayPort = (int)port.Value; settings.AirPlayFullscreen = fullscreen.Checked;
             busy = true; Enabled = false; status.Text = "正在处理…";
             try
@@ -115,7 +102,7 @@ namespace BluetoothAudioReceiver.Casting
             airStart.Enabled = !airplay.Running; airStop.Enabled = airplay.Running;
             mirrorStart.Enabled = miracast == null || !miracast.Running;
             mirrorStop.Enabled = !mirrorStart.Enabled;
-            path.Enabled = name.Enabled = port.Enabled = fullscreen.Enabled = !airplay.Running;
+            name.Enabled = port.Enabled = fullscreen.Enabled = !airplay.Running;
         }
         private void OpenSettings(string uri)
         {

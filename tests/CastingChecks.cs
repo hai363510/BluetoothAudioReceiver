@@ -17,7 +17,7 @@ namespace BluetoothAudioReceiver
         {
             foreach (string name in new[] { "My PC", "name\"quoted", @"C:\trailing\", "中文 名称", @"a\""b" })
             {
-                var options = new AirPlayOptions { Executable = "", Name = name, Port = 35000, Fullscreen = true };
+                var options = new AirPlayOptions { Name = name, Port = 35000, Fullscreen = true };
                 int count;
                 IntPtr args = CommandLineToArgvW("uxplay.exe " + AirPlayReceiver.Arguments(options), out count);
                 try { Assert(Marshal.PtrToStringUni(Marshal.ReadIntPtr(args, 2 * IntPtr.Size)) == name, "Windows argument quoting changed name"); }
@@ -57,13 +57,14 @@ namespace BluetoothAudioReceiver
                 }
                 finally { if (!unrelated.HasExited) { unrelated.Kill(); unrelated.WaitForExit(); } }
             }
-            File.WriteAllText(Settings.FileName, "{\"DeviceId\":\"old-phone\",\"DeviceName\":\"old\"}");
+            File.WriteAllText(Settings.FileName, "{\"DeviceId\":\"old-phone\",\"DeviceName\":\"old\",\"AirPlayPath\":\"C:/obsolete/uxplay.exe\"}");
             var old = Settings.Load();
             Assert(old.DeviceId == "old-phone" && old.AirPlayPort == 35000 && old.AirPlayFullscreen && old.MiracastBackground, "Old settings lost defaults");
-            old.AirPlayName = "test receiver"; old.AirPlayPort = 36000; old.AirPlayPath = @"runtime\uxplay\bin\uxplay.exe"; old.MiracastBackground = false;
+            old.AirPlayName = "test receiver"; old.AirPlayPort = 36000; old.MiracastBackground = false;
             old.Save();
             var loaded = Settings.Load();
-            Assert(loaded.AirPlayName == old.AirPlayName && loaded.AirPlayPort == 36000 && loaded.AirPlayPath == old.AirPlayPath && !loaded.MiracastBackground, "Casting settings did not round-trip");
+            Assert(loaded.AirPlayName == old.AirPlayName && loaded.AirPlayPort == 36000 && !loaded.MiracastBackground, "Casting settings did not round-trip");
+            Assert(!File.ReadAllText(Settings.FileName).Contains("AirPlayPath"), "Obsolete runtime path was retained");
             Console.WriteLine("PASS: Windows argument escaping, port validation/conflict, owned process cleanup/isolation, old settings and casting settings");
         }
     }
