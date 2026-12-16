@@ -11,15 +11,12 @@ namespace BluetoothAudioReceiver
     {
         [DataMember] public string DeviceId = "";
         [DataMember] public string DeviceName = "";
-        [DataMember] public string AirPlayPath = "";
         [DataMember] public string AirPlayName = "MyPC-AirPlay";
-        [DataMember] public int AirPlayPort = 35000;
-        [DataMember] public bool AirPlayFullscreen = true;
+        [DataMember] public string DlnaName = Environment.MachineName + " Video";
         [DataMember] public bool MiracastBackground = true;
         [OnDeserializing] private void Defaults(StreamingContext context)
         {
-            AirPlayPath = ""; AirPlayName = "MyPC-AirPlay"; AirPlayPort = 35000;
-            AirPlayFullscreen = true; MiracastBackground = true;
+            AirPlayName = "MyPC-AirPlay"; DlnaName = Environment.MachineName + " Video"; MiracastBackground = true;
         }
         internal static readonly string Folder = Environment.GetEnvironmentVariable("BLUETOOTH_RECEIVER_DATA") ?? AppDomain.CurrentDomain.BaseDirectory;
         internal static readonly string FileName = Path.Combine(Folder, "settings.json");

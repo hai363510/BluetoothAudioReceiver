@@ -9,9 +9,9 @@ namespace BluetoothAudioReceiver.Casting
 {
     internal sealed class AirPlayOptions
     {
-        internal string Executable, Name;
-        internal int Port;
-        internal bool Fullscreen;
+        internal string Name;
+        internal int Port = 35000;
+        internal bool Fullscreen = true;
         internal void Validate()
         {
             if (string.IsNullOrWhiteSpace(Name) || Name.IndexOfAny(new[] { '\r', '\n', '\0' }) >= 0)
@@ -22,31 +22,16 @@ namespace BluetoothAudioReceiver.Casting
     internal sealed class AirPlayReceiver : IDisposable
     {
         private OwnedProcess owned;
-        internal static string ResolveExecutable(string configured)
+        internal static string ResolveExecutable()
         {
-            string value = string.IsNullOrWhiteSpace(configured) ? Path.Combine("runtime", "uxplay", "bin", "uxplay.exe") : configured;
-            string path = Path.GetFullPath(Path.IsPathRooted(value) ? value : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, value));
-            if (!File.Exists(path)) throw new FileNotFoundException("未找到 UxPlay。请选择 uxplay.exe，或放入 runtime/uxplay/bin。", path);
+            string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtime", "uxplay", "bin", "uxplay.exe");
+            if (!File.Exists(path)) throw new FileNotFoundException("AirPlay 运行库缺失，请使用包含 runtime 文件夹的完整程序包。", path);
             return path;
-        }
-        // CommandLineToArgvW-compatible escaping; values never pass through a shell.
-        internal static string Quote(string value)
-        {
-            var result = new StringBuilder("\"");
-            int slashes = 0;
-            foreach (char c in value)
-            {
-                if (c == '\\') { slashes++; continue; }
-                if (c == '"') result.Append('\\', slashes * 2 + 1).Append(c);
-                else result.Append('\\', slashes).Append(c);
-                slashes = 0;
-            }
-            return result.Append('\\', slashes * 2).Append('"').ToString();
         }
         internal static string Arguments(AirPlayOptions options)
         {
             options.Validate();
-            return "-n " + Quote(options.Name.Trim()) + " -nh -p " + options.Port +
+            return "-n " + ProcessArguments.Quote(options.Name.Trim()) + " -nh -p " + options.Port +
                 " -s 1920x1080 -fps 30 -vs d3d11videosink -as wasapisink -nofreeze" + (options.Fullscreen ? " -fs" : "");
         }
         private static ProcessStartInfo StartInfo(string path, string arguments)
@@ -71,7 +56,7 @@ namespace BluetoothAudioReceiver.Casting
         internal string Check(AirPlayOptions options)
         {
             options.Validate();
-            string exe = ResolveExecutable(options.Executable);
+            string exe = ResolveExecutable();
             string inspector = Path.Combine(Path.GetDirectoryName(exe), "gst-inspect-1.0.exe");
             if (!File.Exists(inspector)) throw new FileNotFoundException("UxPlay 旁缺少 gst-inspect-1.0.exe 和 GStreamer 运行库。", inspector);
             foreach (string element in new[] { "d3d11videosink", "wasapisink", "h264parse", "decodebin" })
@@ -97,7 +82,7 @@ namespace BluetoothAudioReceiver.Casting
             Stop();
             Check(options);
             CheckPorts(options.Port);
-            var process = new Process { StartInfo = StartInfo(ResolveExecutable(options.Executable), Arguments(options)) };
+            var process = new Process { StartInfo = StartInfo(ResolveExecutable(), Arguments(options)) };
             process.OutputDataReceived += delegate(object sender, DataReceivedEventArgs e) { if (e.Data != null) Log.Write("AirPlay: " + e.Data); };
             process.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs e) { if (e.Data != null) Log.Write("AirPlay: " + e.Data); };
             try { process.Start(); }

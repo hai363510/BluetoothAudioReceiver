@@ -74,12 +74,13 @@ namespace BluetoothAudioReceiver
             try
             {
                 using (var airplay = new Casting.AirPlayReceiver())
-                    report += "AirPlay: " + airplay.Check(new Casting.AirPlayOptions { Executable = settings.AirPlayPath,
-                        Name = settings.AirPlayName, Port = settings.AirPlayPort, Fullscreen = settings.AirPlayFullscreen }) + "\r\n";
+                    report += "AirPlay: " + airplay.Check(new Casting.AirPlayOptions { Name = settings.AirPlayName }) + "\r\n";
             }
             catch (Exception ex) { report += "AirPlay: " + ex.Message + "\r\n"; Environment.ExitCode = 1; }
             try { using (var mirror = new Casting.MiracastReceiver()) report += "Miracast: " + mirror.Check() + "\r\n"; }
             catch (Exception ex) { report += "Miracast: " + ex.Message + "\r\n"; Environment.ExitCode = 1; }
+            try { using (var dlna = new Casting.DlnaReceiver()) report += "DLNA: " + dlna.Check() + "\r\n"; }
+            catch (Exception ex) { report += "DLNA: " + ex.Message + "\r\n"; Environment.ExitCode = 1; }
             Directory.CreateDirectory(Settings.Folder);
             File.WriteAllText(Path.Combine(Settings.Folder, "casting-diagnostic.txt"), report);
         }

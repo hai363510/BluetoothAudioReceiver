@@ -33,55 +33,62 @@ namespace BluetoothAudioReceiver
             settings = Settings.Load();
             Text = "蓝牙音频与投屏接收器";
             Font = new Font("Microsoft YaHei UI", 10F);
-            BackColor = Color.FromArgb(246, 248, 252);
-            ForeColor = Color.FromArgb(32, 43, 62);
-            ClientSize = new Size(740, 520);
-            MinimumSize = new Size(740, 560);
+            BackColor = Color.White;
+            ForeColor = Color.Black;
+            ClientSize = new Size(400, 350);
+            MinimumSize = new Size(416, 389);
             StartPosition = FormStartPosition.CenterScreen;
             Icon = SystemIcons.Application;
             AutoScaleMode = AutoScaleMode.Dpi;
 
-            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(24), ColumnCount = 1, RowCount = 5 };
-            foreach (int height in new[] { 40, 30, 42, 46 })
-                layout.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            var layout = CompactView.Layout();
             var tabs = new TabControl { Dock = DockStyle.Fill };
-            var bluetoothPage = new TabPage("蓝牙音频");
+            var bluetoothPage = new TabPage("蓝牙音频") { BackColor = Color.White };
             bluetoothPage.Controls.Add(layout);
             tabs.TabPages.Add(bluetoothPage);
             casting = new Casting.CastingPanel(settings);
-            // Casting owns its controls and lifecycle; the main form only composes tabs.
-            var castingPage = new TabPage("屏幕投屏");
-            castingPage.Controls.Add(casting);
-            tabs.TabPages.Add(castingPage);
+            casting.AddPagesTo(tabs);
             Controls.Add(tabs);
             status.Text = "正在启动…";
             status.Dock = DockStyle.Fill;
-            status.TextAlign = ContentAlignment.MiddleLeft;
-            status.BackColor = Color.FromArgb(230, 238, 253);
-            status.Padding = new Padding(10, 0, 0, 0);
-            layout.Controls.Add(status, 0, 0);
-            layout.Controls.Add(new Label { Text = "已配对的手机 / 音频源", Dock = DockStyle.Fill, TextAlign = ContentAlignment.BottomLeft }, 0, 1);
+            status.TextAlign = ContentAlignment.MiddleCenter;
+            status.BackColor = Color.White;
+            status.AutoEllipsis = true;
+            CompactView.Row(layout, status, 48);
+            CompactView.Row(layout, null, 8);
             deviceList.DropDownStyle = ComboBoxStyle.DropDownList;
             deviceList.DisplayMember = "Name";
-            deviceList.Dock = DockStyle.Fill;
-            deviceList.Margin = new Padding(0, 6, 0, 0);
-            layout.Controls.Add(deviceList, 0, 2);
-            var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
-            connect = Button("连接", async delegate
+            deviceList.Width = 220;
+            deviceList.FlatStyle = FlatStyle.Flat;
+            deviceList.DrawMode = DrawMode.OwnerDrawFixed;
+            deviceList.ItemHeight = 40;
+            deviceList.Font = new Font(Font, FontStyle.Bold);
+            deviceList.BackColor = CompactView.TileColor;
+            deviceList.AccessibleName = "已配对的手机 / 音频源";
+            deviceList.DrawItem += delegate(object sender, DrawItemEventArgs e)
+            {
+                bool tile = (e.State & DrawItemState.ComboBoxEdit) != 0;
+                using (var brush = new SolidBrush(tile || (e.State & DrawItemState.Selected) != 0 ? CompactView.TileColor : Color.White))
+                    e.Graphics.FillRectangle(brush, e.Bounds);
+                string text = e.Index >= 0 ? "♫  " + deviceList.Items[e.Index] : "选择手机";
+                TextRenderer.DrawText(e.Graphics, text, deviceList.Font, e.Bounds, Color.Black,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            };
+            CompactView.Row(layout, deviceList, 50);
+            CompactView.Row(layout, null, 20);
+            connect = CompactView.Button("连接", async delegate
             {
                 var selected = deviceList.SelectedItem as DeviceChoice;
                 if (selected == null) { MessageBox.Show(this, "请先在 Windows 蓝牙设置中配对手机，列表会自动更新。", Text); return; }
                 await receiver.ConnectAsync(selected.Id, selected.Name);
-            }, true);
-            buttons.Controls.Add(connect);
-            disconnect = Button("断开", delegate { receiver.Disconnect(); }, false);
+            });
+            disconnect = CompactView.Button("断开", delegate { receiver.Disconnect(); });
             disconnect.Enabled = false;
-            buttons.Controls.Add(disconnect);
-            layout.Controls.Add(buttons, 0, 3);
-            audioLevel.Dock = DockStyle.Fill;
-            audioLevel.Margin = new Padding(0, 8, 0, 0);
-            layout.Controls.Add(audioLevel, 0, 4);
+            CompactView.Row(layout, connect, 40);
+            CompactView.Row(layout, disconnect, 40);
+            audioLevel.Size = new Size(220, 60);
+            audioLevel.Visible = false;
+            CompactView.Row(layout, audioLevel, 68);
             startup.CheckOnClick = true;
             startup.Checked = Settings.StartsWithWindows();
 
@@ -104,12 +111,13 @@ namespace BluetoothAudioReceiver
                 bool disconnected = state == ConnectionState.Disconnected;
                 status.Text = text;
                 audioLevel.SetSource(connected ? settings.DeviceName : null);
+                audioLevel.Visible = connected;
                 connect.Enabled = disconnected;
                 disconnect.Enabled = !disconnected;
                 trayDisconnect.Enabled = !disconnected;
                 deviceList.Enabled = disconnected;
                 if (diagnostics != null) diagnostics.ConnectionStatus = text;
-                status.BackColor = connected ? Color.FromArgb(221, 244, 233) : Color.FromArgb(230, 238, 253);
+                status.BackColor = Color.White;
                 tray.Text = text.Length > 63 ? text.Substring(0, 63) : text;
             };
             startup.CheckedChanged += delegate
@@ -151,20 +159,6 @@ namespace BluetoothAudioReceiver
             Microsoft.Win32.SystemEvents.SessionEnding += SessionEnding;
         }
 
-        private Button Button(string text, Action action, bool primary)
-        {
-            var button = new Button { Text = text, AutoSize = true, Height = 34, Padding = new Padding(8, 2, 8, 2), Margin = new Padding(0, 4, 8, 0), FlatStyle = FlatStyle.Flat };
-            button.FlatAppearance.BorderSize = 0;
-            Color enabledBackground = primary ? Color.FromArgb(41, 100, 217) : Color.FromArgb(232, 236, 243);
-            button.BackColor = enabledBackground;
-            button.ForeColor = primary ? Color.White : ForeColor;
-            button.EnabledChanged += delegate
-            {
-                button.BackColor = button.Enabled ? enabledBackground : Color.FromArgb(232, 236, 243);
-            };
-            button.Click += delegate { action(); };
-            return button;
-        }
         private void DevicesChanged(ICollection<DeviceInformation> devices)
         {
             var selected = deviceList.SelectedItem as DeviceChoice;
