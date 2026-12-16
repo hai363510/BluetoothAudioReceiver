@@ -1,14 +1,15 @@
 # BluetoothAudioReceiver
 
-面向 Windows 的蓝牙音频与投屏接收器，使用 C#、WinForms，集中提供蓝牙音频、AirPlay 苹果投屏和 Miracast 无线投屏。当前版本：1.9.2。
+面向 Windows 的蓝牙音频与投屏接收器，使用 C#、WinForms，集中提供蓝牙音频、AirPlay 苹果投屏、Miracast 无线投屏和 DLNA 视频投屏。当前版本：1.10。
 
-窗口默认内容区为 400×350，白底、居中设备块与上下排列的操作按钮。蓝牙音频、AirPlay 和 Miracast 使用同一级标签页；音量显示仅在蓝牙连接后出现。
+窗口默认内容区为 400×350，白底、居中设备块与上下排列的操作按钮。四种功能使用同一级标签页；音量显示仅在蓝牙连接后出现。
 
 ## 投屏功能
 
 - “AirPlay”：通过随程序部署的 UxPlay 接收 iPhone、iPad、Mac 的画面和声音，自动使用默认运行库、35000–35002 端口和全屏显示。界面只需填写设备名称，点击启动即可；开发者打包说明见 [AirPlay 运行库](docs/AIRPLAY.md)。
 - “Miracast”：使用 Windows 原生无线显示，提供支持检查、启动、停止、投影设置和可选组件入口。默认空闲时隐藏接收窗口，有连接请求或投屏时显示。
-- 两种投屏分别启停，可与蓝牙音频页面共存；不会自动启动接收、安装组件或修改防火墙、安全策略与网络配置。
+- “视频投屏”：通过 DLNA 接收哔哩哔哩等兼容视频 App 下发的媒体链接，使用随程序部署的 VLC 播放。只需设备名称和启停，运行时不需要安装 Python。协议、部署及限制见 [视频投屏说明](docs/DLNA.md)。
+- 各投屏功能分别启停，可与蓝牙音频页面共存；不会自动启动接收、安装组件或修改防火墙、安全策略与网络配置。
 - 关闭主窗口仍在托盘运行，已启动的投屏保持运行；托盘“退出”释放本程序启动的投屏进程。应用异常结束也通过 Windows Job 释放所拥有的进程。
 - 若原 ServerManager 正在运行相同接收服务，先在原管理页面停止再切换；本程序不接管或终止其他程序已经启动的接收端。原项目服务配置不自动迁移。
 - 启动或检查通过只表示本机进程/依赖状态，仍须真实发送设备验证发现、画面、声音及断开。
@@ -39,7 +40,7 @@
 
 ## 构建与检查
 
-源码为 UTF-8 C#，无需 C++ 工具链或 Python。构建脚本使用系统 .NET Framework C# 编译器和微软官方 `Microsoft.Windows.SDK.Contracts` 10.0.19041.1。没有本机参考程序集时使用 `restore.ps1` 恢复的 `Microsoft.NETFramework.ReferenceAssemblies.net48` 1.0.3。
+桌面主程序源码为 UTF-8 C#，其构建无需 C++ 工具链或 Python。视频投屏组件的开发打包使用 Python，方法见 [DLNA 构建说明](docs/DLNA.md)，最终程序运行不依赖系统 Python。桌面构建脚本使用系统 .NET Framework C# 编译器和微软官方 `Microsoft.Windows.SDK.Contracts` 10.0.19041.1。没有本机参考程序集时使用 `restore.ps1` 恢复的 `Microsoft.NETFramework.ReferenceAssemblies.net48` 1.0.3。
 
 在项目目录中运行 PowerShell：
 
@@ -89,6 +90,8 @@
 - `src/Program.cs`：进程入口、单实例处理和诊断模式。
 - `src/Casting/`：投屏界面、独立 AirPlay/Miracast 接收端与通用进程生命周期管理。
 - `tools/Import-AirPlayRuntime.ps1`：从已有运行库生成便携目录，不安装软件或修改源安装。
+- `components/dlna/`：可独立测试和打包的视频投屏组件，独占 DLNA 协议、播放控制与诊断。
+- `tools/Build-DlnaRuntime.ps1`、`test-dlna.ps1`：构建独立 DLNA 组件并验证与桌面的生命周期接口。
 - `tests/`：配置、日志和持续诊断检查。
 
 ## 参考

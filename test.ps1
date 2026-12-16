@@ -9,7 +9,7 @@ try {
     $env:BLUETOOTH_RECEIVER_DATA = $testDir
     & "$testDir\LoggingChecks.exe"
     if ($LASTEXITCODE -ne 0) { throw 'Logging checks failed' }
-    & $compiler /nologo /utf8output /codepage:65001 /target:exe /platform:x64 "/out:$testDir\CastingChecks.exe" /r:System.Runtime.Serialization.dll /r:System.Windows.Forms.dll "$PSScriptRoot\src\Settings.cs" "$PSScriptRoot\src\Casting\OwnedProcess.cs" "$PSScriptRoot\src\Casting\AirPlayReceiver.cs" "$PSScriptRoot\tests\CastingChecks.cs"
+    & $compiler /nologo /utf8output /codepage:65001 /target:exe /platform:x64 "/out:$testDir\CastingChecks.exe" /r:System.Runtime.Serialization.dll /r:System.Windows.Forms.dll "$PSScriptRoot\src\Settings.cs" "$PSScriptRoot\src\Casting\OwnedProcess.cs" "$PSScriptRoot\src\Casting\ProcessArguments.cs" "$PSScriptRoot\src\Casting\AirPlayReceiver.cs" "$PSScriptRoot\tests\CastingChecks.cs"
     if ($LASTEXITCODE -ne 0) { throw 'Casting check compilation failed' }
     & "$testDir\CastingChecks.exe"
     if ($LASTEXITCODE -ne 0) { throw 'Casting checks failed' }

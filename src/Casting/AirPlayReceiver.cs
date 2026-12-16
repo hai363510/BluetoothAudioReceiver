@@ -28,24 +28,10 @@ namespace BluetoothAudioReceiver.Casting
             if (!File.Exists(path)) throw new FileNotFoundException("AirPlay 运行库缺失，请使用包含 runtime 文件夹的完整程序包。", path);
             return path;
         }
-        // CommandLineToArgvW-compatible escaping; values never pass through a shell.
-        internal static string Quote(string value)
-        {
-            var result = new StringBuilder("\"");
-            int slashes = 0;
-            foreach (char c in value)
-            {
-                if (c == '\\') { slashes++; continue; }
-                if (c == '"') result.Append('\\', slashes * 2 + 1).Append(c);
-                else result.Append('\\', slashes).Append(c);
-                slashes = 0;
-            }
-            return result.Append('\\', slashes * 2).Append('"').ToString();
-        }
         internal static string Arguments(AirPlayOptions options)
         {
             options.Validate();
-            return "-n " + Quote(options.Name.Trim()) + " -nh -p " + options.Port +
+            return "-n " + ProcessArguments.Quote(options.Name.Trim()) + " -nh -p " + options.Port +
                 " -s 1920x1080 -fps 30 -vs d3d11videosink -as wasapisink -nofreeze" + (options.Fullscreen ? " -fs" : "");
         }
         private static ProcessStartInfo StartInfo(string path, string arguments)

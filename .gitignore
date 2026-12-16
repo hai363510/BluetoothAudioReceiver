@@ -13,3 +13,8 @@ casting-diagnostic.txt
 *.suo
 .vs/
 cache/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+components/dlna/build/

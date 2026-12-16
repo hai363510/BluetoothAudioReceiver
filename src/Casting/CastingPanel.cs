@@ -11,13 +11,16 @@ namespace BluetoothAudioReceiver.Casting
         private readonly Settings settings;
         private readonly System.Collections.Generic.List<TabPage> pages = new System.Collections.Generic.List<TabPage>();
         private readonly AirPlayReceiver airplay = new AirPlayReceiver();
+        private readonly DlnaReceiver dlna = new DlnaReceiver();
         private MiracastReceiver miracast;
         private readonly TextBox name = new TextBox { Width = 196, BorderStyle = BorderStyle.None, TextAlign = HorizontalAlignment.Center, BackColor = CompactView.TileColor };
         private readonly CheckBox background = new CheckBox { Text = "后台待机", AutoSize = true };
         private readonly Label airStatus = Status();
         private readonly Label mirrorStatus = Status();
+        private readonly Label dlnaStatus = Status();
+        private readonly TextBox dlnaName = new TextBox { Width = 196, BorderStyle = BorderStyle.None, TextAlign = HorizontalAlignment.Center, BackColor = CompactView.TileColor };
         private readonly Timer timer = new Timer { Interval = 500 };
-        private Button airStart, airStop, mirrorStart, mirrorStop;
+        private Button airStart, airStop, mirrorStart, mirrorStop, dlnaStart, dlnaStop;
         private bool busy, closing;
 
         internal CastingPanel(Settings settings)
@@ -63,6 +66,24 @@ namespace BluetoothAudioReceiver.Casting
             mirrorLinks.Controls.Add(CompactView.Link("投影设置", delegate { OpenSettings("ms-settings:project"); }));
             mirrorLinks.Controls.Add(CompactView.Link("安装组件", delegate { OpenSettings("ms-settings:optionalfeatures"); }));
             CompactView.Row(mirror, mirrorLinks, 30);
+
+            var video = Page("视频投屏");
+            dlnaStatus.Text = "视频投屏 · 未启动";
+            CompactView.Row(video, dlnaStatus, 48);
+            CompactView.Row(video, null, 8);
+            var videoTile = new Panel { Size = new Size(220, 50), BackColor = CompactView.TileColor };
+            dlnaName.Text = string.IsNullOrWhiteSpace(settings.DlnaName) ? Environment.MachineName + " Video" : settings.DlnaName;
+            dlnaName.Font = new Font(Font, FontStyle.Bold); dlnaName.Location = new Point(12, 14);
+            dlnaName.AccessibleName = "视频投屏设备名称";
+            videoTile.Controls.Add(dlnaName);
+            CompactView.Row(video, videoTile, 50);
+            CompactView.Row(video, null, 20);
+            dlnaStart = MakeButton("启动投屏", async delegate { await Execute(dlnaStatus, delegate { dlna.Start(settings.DlnaName); return dlna.Status; }); });
+            dlnaStop = MakeButton("停止", async delegate { await Execute(dlnaStatus, delegate { dlna.Stop(); return "视频投屏已停止"; }); });
+            CompactView.Row(video, dlnaStart, 40); CompactView.Row(video, dlnaStop, 40);
+            var videoLinks = CompactView.Links();
+            videoLinks.Controls.Add(CompactView.Link("检查", async delegate { await Execute(dlnaStatus, delegate { return dlna.Check(); }); }));
+            CompactView.Row(video, videoLinks, 36);
             background.CheckedChanged += delegate { settings.MiracastBackground = background.Checked; settings.Save(); };
             timer.Tick += delegate
             {
@@ -72,6 +93,8 @@ namespace BluetoothAudioReceiver.Casting
                     if (miracast != null && miracast.Running) mirrorStatus.Text = miracast.Poll(background.Checked);
                     else if (mirrorStop.Enabled) mirrorStatus.Text = "Miracast 进程已退出，请检查后重新启动。";
                     if (!airplay.Running && airStop.Enabled) airStatus.Text = "AirPlay 进程已退出，请查看日志后重新启动。";
+                    if (dlna.Running) dlnaStatus.Text = dlna.Status;
+                    else if (dlnaStop.Enabled) dlnaStatus.Text = "视频投屏进程已退出，请查看日志。";
                 }
                 catch (Exception ex) { mirrorStatus.Text = ex.Message; }
                 UpdateButtons();
@@ -88,6 +111,7 @@ namespace BluetoothAudioReceiver.Casting
         {
             if (busy || closing) return;
             settings.AirPlayName = name.Text.Trim();
+            settings.DlnaName = dlnaName.Text.Trim();
             busy = true;
             foreach (var page in pages) page.Enabled = false;
             status.Text = "正在处理…";
@@ -101,7 +125,7 @@ namespace BluetoothAudioReceiver.Casting
             finally
             {
                 busy = false;
-                if (closing) { airplay.Dispose(); if (miracast != null) miracast.Dispose(); }
+                if (closing) { airplay.Dispose(); dlna.Dispose(); if (miracast != null) miracast.Dispose(); }
                 else { foreach (var page in pages) page.Enabled = true; UpdateButtons(); }
             }
         }
@@ -111,6 +135,7 @@ namespace BluetoothAudioReceiver.Casting
             mirrorStart.Enabled = miracast == null || !miracast.Running;
             mirrorStop.Enabled = !mirrorStart.Enabled;
             name.Enabled = !airplay.Running;
+            dlnaStart.Enabled = !dlna.Running; dlnaStop.Enabled = dlna.Running; dlnaName.Enabled = !dlna.Running;
         }
         private void OpenSettings(string uri)
         {
@@ -136,7 +161,7 @@ namespace BluetoothAudioReceiver.Casting
             if (disposing)
             {
                 closing = true; timer.Stop(); timer.Dispose();
-                if (!busy) { airplay.Dispose(); if (miracast != null) miracast.Dispose(); }
+                if (!busy) { airplay.Dispose(); dlna.Dispose(); if (miracast != null) miracast.Dispose(); }
             }
             base.Dispose(disposing);
         }
