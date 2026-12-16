@@ -1,3 +1,4 @@
+param([string]$OutputDirectory = (Join-Path $PSScriptRoot 'bin'))
 $ErrorActionPreference = 'Stop'
 $base = $PSScriptRoot
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
@@ -9,7 +10,7 @@ $winrt = Get-ChildItem (Join-Path $env:WINDIR 'Microsoft.NET\assembly\GAC_MSIL\S
 if (!(Test-Path "$framework\csc.exe") -or !$winrt -or !(Test-Path "$refs\Facades\System.Runtime.dll")) {
     throw 'Build requires the .NET Framework C# compiler and .NET Framework 4.5.1 reference assemblies.'
 }
-$out = Join-Path $base 'bin'
+$out = [IO.Path]::GetFullPath($OutputDirectory)
 New-Item -ItemType Directory -Force $out | Out-Null
 $arguments = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/warn:4', '/codepage:65001', '/utf8output', "/out:$out\BluetoothAudioReceiver.exe", "/win32manifest:$base\app.manifest", '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', '/r:System.Runtime.Serialization.dll', "/r:$($winrt.FullName)", "/r:$refs\Facades\System.Runtime.dll", "/r:$refs\Facades\System.Threading.Tasks.dll", "/r:$refs\Facades\System.Runtime.InteropServices.WindowsRuntime.dll")
 $contracts = Join-Path $base 'packages\contracts\ref'
