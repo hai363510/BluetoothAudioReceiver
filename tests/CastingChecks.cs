@@ -57,14 +57,17 @@ namespace BluetoothAudioReceiver
                 }
                 finally { if (!unrelated.HasExited) { unrelated.Kill(); unrelated.WaitForExit(); } }
             }
-            File.WriteAllText(Settings.FileName, "{\"DeviceId\":\"old-phone\",\"DeviceName\":\"old\",\"AirPlayPath\":\"C:/obsolete/uxplay.exe\"}");
+            File.WriteAllText(Settings.FileName, "{\"DeviceId\":\"old-phone\",\"DeviceName\":\"old\",\"AirPlayPath\":\"C:/obsolete/uxplay.exe\",\"AirPlayPort\":36000,\"AirPlayFullscreen\":false}");
             var old = Settings.Load();
-            Assert(old.DeviceId == "old-phone" && old.AirPlayPort == 35000 && old.AirPlayFullscreen && old.MiracastBackground, "Old settings lost defaults");
-            old.AirPlayName = "test receiver"; old.AirPlayPort = 36000; old.MiracastBackground = false;
+            Assert(old.DeviceId == "old-phone" && old.MiracastBackground, "Old settings lost defaults");
+            old.AirPlayName = "test receiver"; old.MiracastBackground = false;
             old.Save();
             var loaded = Settings.Load();
-            Assert(loaded.AirPlayName == old.AirPlayName && loaded.AirPlayPort == 36000 && !loaded.MiracastBackground, "Casting settings did not round-trip");
+            Assert(loaded.AirPlayName == old.AirPlayName && !loaded.MiracastBackground, "Casting settings did not round-trip");
             Assert(!File.ReadAllText(Settings.FileName).Contains("AirPlayPath"), "Obsolete runtime path was retained");
+            Assert(!File.ReadAllText(Settings.FileName).Contains("AirPlayPort") && !File.ReadAllText(Settings.FileName).Contains("AirPlayFullscreen"), "Obsolete options were retained");
+            var defaults = new AirPlayOptions { Name = "test receiver" };
+            Assert(defaults.Port == 35000 && defaults.Fullscreen && AirPlayReceiver.Arguments(defaults).EndsWith(" -fs"), "Default AirPlay settings changed");
             Console.WriteLine("PASS: Windows argument escaping, port validation/conflict, owned process cleanup/isolation, old settings and casting settings");
         }
     }

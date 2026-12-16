@@ -10,8 +10,8 @@ namespace BluetoothAudioReceiver.Casting
     internal sealed class AirPlayOptions
     {
         internal string Name;
-        internal int Port;
-        internal bool Fullscreen;
+        internal int Port = 35000;
+        internal bool Fullscreen = true;
         internal void Validate()
         {
             if (string.IsNullOrWhiteSpace(Name) || Name.IndexOfAny(new[] { '\r', '\n', '\0' }) >= 0)
